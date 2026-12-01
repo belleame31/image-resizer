@@ -280,6 +280,20 @@
                 </span>
               </div>
 
+              <!-- Optional ImgBB Key for Permanent CDN Links -->
+              <details class="group bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
+                <summary class="text-[11px] font-medium text-slate-600 cursor-pointer select-none flex items-center justify-between">
+                  <span>Optional: Use free ImgBB API Key (Permanent <code class="text-slate-700">i.ibb.co</code> CDN)</span>
+                  <span class="text-[10px] text-indigo-600 group-open:hidden">Configure</span>
+                </summary>
+                <div class="pt-2 pb-1 space-y-1.5">
+                  <input id="imgbbKeyInput" type="password" placeholder="Paste free API key from api.imgbb.com" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                  <p class="text-[10px] text-slate-500 leading-relaxed">
+                    Free anonymous hosts (<code class="text-slate-700">uguu.se</code> / <code class="text-slate-700">catbox.moe</code>) are used automatically if left blank. Adding a free ImgBB key gives permanent, corporate-firewall-safe CDN URLs.
+                  </p>
+                </div>
+              </details>
+
               <!-- Generate Hosted Link Button -->
               <button id="generateNotionLinkBtn" type="button" class="w-full bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium text-xs py-2.5 px-3.5 rounded-xl transition flex items-center justify-center gap-2 shadow-xs">
                 <svg id="hostSpinner" class="hidden w-3.5 h-3.5 animate-spin text-white" fill="none" viewBox="0 0 24 24">
@@ -305,7 +319,7 @@
 
               <div class="flex items-center justify-between pt-0.5">
                 <p class="text-[11px] text-slate-500 leading-snug">
-                  Creates a public <code class="text-slate-700 bg-slate-100 px-1 rounded">https://</code> link for Notion <strong>Embed link</strong>, or use <strong>Copy for Notion</strong> to paste directly.
+                  Generates a clean <code class="text-slate-700 bg-slate-100 px-1 rounded">https://</code> image link for Notion, or use <strong>Copy for Notion</strong> to paste directly.
                 </p>
                 <button id="openNewTabBtn" class="text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:underline flex items-center gap-1 shrink-0 ml-2">
                   Open
@@ -437,6 +451,7 @@
 
       downloadBtn: document.getElementById('downloadBtn'),
       copyImageClipboardBtn: document.getElementById('copyImageClipboardBtn'),
+      imgbbKeyInput: document.getElementById('imgbbKeyInput'),
       generateNotionLinkBtn: document.getElementById('generateNotionLinkBtn'),
       generateNotionLinkText: document.getElementById('generateNotionLinkText'),
       hostSpinner: document.getElementById('hostSpinner'),
@@ -504,7 +519,6 @@
     function normalizeAndValidateHttpUrl(rawCandidate) {
       if (!rawCandidate || typeof rawCandidate !== 'string') return null;
       let cleaned = rawCandidate.trim().replace(/^["']|["']$/g, '');
-      // Fix accidental double scheme like https://https://...
       cleaned = cleaned.replace(/^(https?:\/\/)+/i, 'https://');
       try {
         const parsed = new URL(cleaned);
@@ -1051,7 +1065,6 @@
       const quality = parseInt(el.qualitySlider.value, 10) / 100;
       const extMap = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
       const ext = extMap[mimeType] || 'png';
-      // Sanitize filename to avoid special characters breaking host URLs
       const safeBase = (state.fileName || 'image').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'image';
       const uploadName = `${safeBase}-${el.previewCanvas.width}x${el.previewCanvas.height}.${ext}`;
 
@@ -1084,9 +1097,9 @@
       } catch (err) {
         state.hostedUrl = '';
         el.exportLinkInput.value = '';
-        el.hostStatusBadge.textContent = 'Host unavailable';
+        el.hostStatusBadge.textContent = 'Host blocked';
         el.hostStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
-        showToast('Could not generate a valid hosted URL in this environment. Use "Copy for Notion (Ctrl+V)" or "Download File" instead.', 'error');
+        showToast('Could not upload to external host in this network/sandbox. Use "Copy for Notion (Ctrl+V)" or "Download File" instead.', 'error');
       } finally {
         state.isHosting = false;
         el.generateNotionLinkBtn.disabled = false;
@@ -1096,9 +1109,30 @@
       }
     });
 
-    // Multi-provider upload with strict URL validation
+    // Multi-provider upload without flagged temporary file domains
     async function uploadBlobForNotionLink(blob, filename) {
-      // Provider 1: Uguu.se (CORS-enabled anonymous direct file host)
+      const customImgbbKey = el.imgbbKeyInput.value.trim();
+
+      // Provider 0 (If user provided a free ImgBB API key): Permanent i.ibb.co CDN link
+      if (customImgbbKey) {
+        try {
+          const fdImgbb = new FormData();
+          fdImgbb.append('image', blob, filename);
+          const resImgbb = await fetch(`https://api.imgbb.com/1/upload?key=${encodeURIComponent(customImgbbKey)}`, {
+            method: 'POST',
+            body: fdImgbb
+          });
+          if (resImgbb.ok) {
+            const jsonImgbb = await resImgbb.json();
+            const directImgbb = normalizeAndValidateHttpUrl(jsonImgbb?.data?.url || jsonImgbb?.data?.display_url);
+            if (directImgbb) {
+              return directImgbb;
+            }
+          }
+        } catch (_) {}
+      }
+
+      // Provider 1: Uguu.se (CORS-enabled direct image host -> https://a.uguu.se/...png)
       try {
         const fdUguu = new FormData();
         fdUguu.append('files[]', blob, filename);
@@ -1116,34 +1150,26 @@
         }
       } catch (_) {}
 
-      // Provider 2: Tmpfiles.org (Properly parse URL pathname to build https://tmpfiles.org/dl/...)
+      // Provider 2: Catbox.moe (Permanent direct https://files.catbox.moe/...png link)
       try {
-        const fdTmp = new FormData();
-        fdTmp.append('file', blob, filename);
+        const fdCat = new FormData();
+        fdCat.append('reqtype', 'fileupload');
+        fdCat.append('fileToUpload', blob, filename);
 
-        const resTmp = await fetch('https://tmpfiles.org/api/v1/upload', {
+        const resCat = await fetch('https://catbox.moe/user/api.php', {
           method: 'POST',
-          body: fdTmp
+          body: fdCat
         });
-        if (resTmp.ok) {
-          const jsonTmp = await resTmp.json();
-          const rawUrl = normalizeAndValidateHttpUrl(jsonTmp?.data?.url);
-          if (rawUrl) {
-            const parsedTmp = new URL(rawUrl);
-            if (parsedTmp.hostname.endsWith('tmpfiles.org')) {
-              const dlPath = parsedTmp.pathname.startsWith('/dl/')
-                ? parsedTmp.pathname
-                : `/dl${parsedTmp.pathname}`;
-              const validTmp = normalizeAndValidateHttpUrl(`https://tmpfiles.org${dlPath}`);
-              if (validTmp) {
-                return validTmp;
-              }
-            }
+        if (resCat.ok) {
+          const textCat = await resCat.text();
+          const validCat = normalizeAndValidateHttpUrl(textCat);
+          if (validCat) {
+            return validCat;
           }
         }
       } catch (_) {}
 
-      // Provider 3: Litterbox (72h direct image link https://litter.catbox.moe/...ext)
+      // Provider 3: Litterbox (72h direct image link -> https://litter.catbox.moe/...png)
       try {
         const fdLitter = new FormData();
         fdLitter.append('reqtype', 'fileupload');
@@ -1163,26 +1189,7 @@
         }
       } catch (_) {}
 
-      // Provider 4: Catbox.moe direct
-      try {
-        const fdCat = new FormData();
-        fdCat.append('reqtype', 'fileupload');
-        fdCat.append('fileToUpload', blob, filename);
-
-        const resCat = await fetch('https://catbox.moe/user/api.php', {
-          method: 'POST',
-          body: fdCat
-        });
-        if (resCat.ok) {
-          const textCat = await resCat.text();
-          const validCat = normalizeAndValidateHttpUrl(textCat);
-          if (validCat) {
-            return validCat;
-          }
-        }
-      } catch (_) {}
-
-      throw new Error('No valid hosted URL returned');
+      throw new Error('No clean hosted image URL returned');
     }
 
     // Download Resized Image
