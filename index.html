@@ -1,0 +1,1247 @@
+# Image Resizer & Exporter
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixelScale — Image Resizer & Exporter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* Custom checkerboard pattern for transparent PNG/WebP previews */
+    .checkerboard {
+      background-color: #ffffff;
+      background-image: linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+        linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-slate-900 leading-none">PixelScale</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Client-Side Image Resizer & Exporter</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="hidden md:inline-flex items-center gap-1.5 text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-md">
+          Tip: Press <kbd class="font-sans font-semibold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200 shadow-2xs">Ctrl+V</kbd> anywhere to paste an image
+        </span>
+        <button id="loadSampleBtn" class="text-xs sm:text-sm font-medium text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition">
+          Try Sample Image
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast / Notification Banner -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left Column: Input & Controls (5 cols on lg) -->
+      <div class="lg:col-span-5 space-y-5">
+
+        <!-- Card 1: Source Input -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <div class="p-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-600 text-xs flex items-center justify-center font-bold">1</span>
+              Source Image
+            </h2>
+            <!-- Tabs -->
+            <div class="flex bg-slate-200/70 p-0.5 rounded-lg text-xs font-medium">
+              <button id="tabUpload" class="px-3 py-1 rounded-md bg-white text-slate-900 shadow-sm transition">Upload / Paste</button>
+              <button id="tabUrl" class="px-3 py-1 rounded-md text-slate-600 hover:text-slate-900 transition">Image URL</button>
+            </div>
+          </div>
+
+          <div class="p-5">
+            <!-- Upload Panel -->
+            <div id="panelUpload" class="space-y-3">
+              <label id="dropZone" for="fileInput" class="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer bg-slate-50 hover:bg-indigo-50/40 hover:border-indigo-400 transition group">
+                <div class="flex flex-col items-center justify-center pt-5 pb-6 text-center px-4">
+                  <svg class="w-9 h-9 mb-2.5 text-slate-400 group-hover:text-indigo-500 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                  </svg>
+                  <p class="mb-1 text-sm text-slate-700 font-medium">Click to upload, drag & drop, or paste (Ctrl+V)</p>
+                  <p class="text-xs text-slate-500">PNG, JPG, WebP, GIF, or SVG</p>
+                </div>
+                <input id="fileInput" type="file" accept="image/*" class="hidden" />
+              </label>
+            </div>
+
+            <!-- URL Panel -->
+            <div id="panelUrl" class="hidden space-y-3">
+              <div>
+                <label for="imageUrlInput" class="block text-xs font-medium text-slate-700 mb-1.5">Paste Direct Image Address (URL)</label>
+                <div class="flex gap-2">
+                  <input id="imageUrlInput" type="url" placeholder="https://example.com/photo.jpg" class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+                  <button id="loadUrlBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm px-4 py-2 rounded-xl transition shrink-0 shadow-sm">
+                    Load
+                  </button>
+                </div>
+              </div>
+              <div class="flex items-center justify-between pt-0.5">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                  <input id="useProxyCheckbox" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                  <span>Auto-bypass CORS restrictions via proxy</span>
+                </label>
+              </div>
+              <div class="bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 flex gap-2 items-start">
+                <svg class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <p class="text-[11px] text-slate-600 leading-relaxed">
+                  <strong>Pro Tip:</strong> Make sure you copy the <em>Image Address</em> (ending in .jpg, .png, etc.), not the webpage URL. You can also right-click any image on the web → <strong>Copy Image</strong> → press <strong>Ctrl+V</strong> here!
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Card 2: Resize & Zoom Settings -->
+        <section id="resizeSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden opacity-50 pointer-events-none transition-opacity duration-200">
+          <div class="p-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-600 text-xs flex items-center justify-center font-bold">2</span>
+              Resize & Zoom Settings
+            </h2>
+            <button id="resetDimensionsBtn" class="text-xs font-medium text-slate-500 hover:text-indigo-600 transition">
+              Reset Original
+            </button>
+          </div>
+
+          <div class="p-5 space-y-5">
+            <!-- Resize Mode Selector -->
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1.5">Resize Behavior</label>
+              <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-medium">
+                <button type="button" data-mode="cover" class="mode-btn py-1.5 px-2 rounded-lg bg-white text-indigo-700 shadow-sm transition">
+                  Zoom / Fill
+                </button>
+                <button type="button" data-mode="contain" class="mode-btn py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition">
+                  Fit Inside
+                </button>
+                <button type="button" data-mode="stretch" class="mode-btn py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition">
+                  Stretch
+                </button>
+              </div>
+              <p id="modeDescription" class="text-[11px] text-slate-500 mt-1.5">
+                Zooms the image to fill the target frame without squishing or distorting proportions. Drag preview to pan.
+              </p>
+            </div>
+
+            <!-- Width & Height Inputs -->
+            <div class="grid grid-cols-11 gap-2 items-end">
+              <div class="col-span-5">
+                <label for="widthInput" class="block text-xs font-medium text-slate-600 mb-1">Frame Width (px)</label>
+                <input id="widthInput" type="number" min="1" max="10000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+
+              <!-- Aspect Ratio Lock Button -->
+              <div class="col-span-1 flex justify-center pb-1.5">
+                <button id="aspectLockBtn" title="Toggle Aspect Ratio Lock (Unlock to change frame shape & zoom)" class="p-1.5 rounded-lg bg-slate-100 text-slate-500 hover:bg-indigo-100 hover:text-indigo-600 transition" data-locked="false">
+                  <!-- Locked Icon -->
+                  <svg id="iconLocked" class="w-4 h-4 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                  <!-- Unlocked Icon -->
+                  <svg id="iconUnlocked" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="col-span-5">
+                <label for="heightInput" class="block text-xs font-medium text-slate-600 mb-1">Frame Height (px)</label>
+                <input id="heightInput" type="number" min="1" max="10000" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+
+            <!-- Zoom Level Slider -->
+            <div class="space-y-2 pt-1 border-t border-slate-100">
+              <div class="flex justify-between items-center">
+                <label for="zoomSlider" class="text-xs font-medium text-slate-600 flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
+                  </svg>
+                  Image Zoom Level
+                </label>
+                <div class="flex items-center gap-2">
+                  <button id="centerPanBtn" type="button" class="text-[11px] text-slate-500 hover:text-indigo-600 underline">Center</button>
+                  <span id="zoomPercentLabel" class="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">100%</span>
+                </div>
+              </div>
+              <input id="zoomSlider" type="range" min="25" max="300" value="100" class="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg" />
+              <div class="flex justify-between gap-1.5 pt-1">
+                <button type="button" data-zoom="50" class="zoom-preset flex-1 py-1 text-xs font-medium rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 text-slate-600 transition">0.5×</button>
+                <button type="button" data-zoom="100" class="zoom-preset flex-1 py-1 text-xs font-medium rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 text-slate-600 transition">1.0×</button>
+                <button type="button" data-zoom="125" class="zoom-preset flex-1 py-1 text-xs font-medium rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 text-slate-600 transition">1.25×</button>
+                <button type="button" data-zoom="150" class="zoom-preset flex-1 py-1 text-xs font-medium rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 text-slate-600 transition">1.5×</button>
+                <button type="button" data-zoom="200" class="zoom-preset flex-1 py-1 text-xs font-medium rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50 text-slate-600 transition">2.0×</button>
+              </div>
+            </div>
+
+            <!-- Format & Quality -->
+            <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+              <div>
+                <label for="formatSelect" class="block text-xs font-medium text-slate-600 mb-1">Output Format</label>
+                <select id="formatSelect" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                  <option value="image/png">PNG (Lossless)</option>
+                  <option value="image/jpeg">JPEG (Compact)</option>
+                  <option value="image/webp">WebP (Modern)</option>
+                </select>
+              </div>
+              <div id="qualityWrapper" class="opacity-50 pointer-events-none transition-opacity">
+                <div class="flex justify-between items-center mb-1">
+                  <label for="qualitySlider" class="text-xs font-medium text-slate-600">Quality</label>
+                  <span id="qualityValue" class="text-xs font-semibold text-slate-700">92%</span>
+                </div>
+                <input id="qualitySlider" type="range" min="10" max="100" value="92" class="w-full accent-indigo-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg mt-2.5" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Card 3: Export Options -->
+        <section id="exportSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden opacity-50 pointer-events-none transition-opacity duration-200">
+          <div class="p-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-600 text-xs flex items-center justify-center font-bold">3</span>
+              Export Image
+            </h2>
+            <span id="linkSizeBadge" class="text-[11px] text-slate-500 font-mono bg-slate-100 px-2 py-0.5 rounded">0 KB</span>
+          </div>
+
+          <div class="p-5 space-y-4">
+            <!-- Primary Actions: Download & Direct Clipboard Copy -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button id="downloadBtn" class="bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-xs sm:text-sm py-3 px-3.5 rounded-xl shadow-sm transition flex items-center justify-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Download File
+              </button>
+
+              <button id="copyImageClipboardBtn" type="button" class="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-xs sm:text-sm py-3 px-3.5 rounded-xl shadow-sm transition flex items-center justify-center gap-2" title="Copy actual image pixels so you can press Ctrl+V directly inside a Notion page">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                </svg>
+                Copy for Notion (Ctrl+V)
+              </button>
+            </div>
+
+            <!-- Export as Notion-Compatible HTTPS Link -->
+            <div class="pt-3 border-t border-slate-100 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                  <span class="inline-flex items-center justify-center w-4 h-4 rounded bg-slate-900 text-white text-[10px] font-bold">N</span>
+                  Export Link for Notion (HTTPS URL)
+                </label>
+                <span id="hostStatusBadge" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                  Ready to host
+                </span>
+              </div>
+
+              <!-- Generate Hosted Link Button -->
+              <button id="generateNotionLinkBtn" type="button" class="w-full bg-slate-900 hover:bg-slate-800 active:bg-slate-950 text-white font-medium text-xs py-2.5 px-3.5 rounded-xl transition flex items-center justify-center gap-2 shadow-xs">
+                <svg id="hostSpinner" class="hidden w-3.5 h-3.5 animate-spin text-white" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                <svg id="hostIcon" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+                </svg>
+                <span id="generateNotionLinkText">Generate Notion Image Link</span>
+              </button>
+
+              <!-- Generated Link Box -->
+              <div class="flex gap-2">
+                <input id="exportLinkInput" type="text" readonly placeholder="Click 'Generate Notion Image Link' above..." class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-700 focus:outline-none select-all" />
+                <button id="copyLinkBtn" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-medium text-xs px-3.5 py-2 rounded-xl transition shrink-0 flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+                  </svg>
+                  Copy
+                </button>
+              </div>
+
+              <div class="flex items-center justify-between pt-0.5">
+                <p class="text-[11px] text-slate-500 leading-snug">
+                  Creates a public <code class="text-slate-700 bg-slate-100 px-1 rounded">https://</code> link for Notion <strong>Embed link</strong>, or use <strong>Copy for Notion</strong> to paste directly.
+                </p>
+                <button id="openNewTabBtn" class="text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:underline flex items-center gap-1 shrink-0 ml-2">
+                  Open
+                  <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Right Column: Live Canvas Preview (7 cols on lg) -->
+      <div class="lg:col-span-7">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col min-h-[480px] lg:min-h-[640px]">
+          
+          <!-- Preview Header Bar -->
+          <div class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse hidden" id="liveIndicator"></span>
+              <span class="text-sm font-semibold text-slate-800">Live Output Preview</span>
+              <span id="dragHintBadge" class="hidden text-[11px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md">
+                Drag image to reposition
+              </span>
+            </div>
+            <div id="dimensionBadges" class="hidden flex items-center gap-2 text-xs">
+              <span class="bg-slate-100 text-slate-600 px-2.5 py-1 rounded-md font-medium">
+                Original: <strong id="origDimsText" class="text-slate-900">0 × 0</strong>
+              </span>
+              <span class="text-slate-400">→</span>
+              <span class="bg-indigo-50 text-indigo-700 px-2.5 py-1 rounded-md font-medium border border-indigo-100">
+                Output: <strong id="newDimsText">0 × 0</strong>
+              </span>
+            </div>
+          </div>
+
+          <!-- Preview Viewport -->
+          <div class="flex-1 checkerboard relative flex items-center justify-center p-6 overflow-auto select-none">
+            
+            <!-- Empty State Placeholder -->
+            <div id="emptyPreviewState" class="text-center max-w-xs mx-auto bg-white/95 backdrop-blur-sm p-6 rounded-2xl border border-slate-200/80 shadow-sm">
+              <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </div>
+              <h3 class="text-sm font-semibold text-slate-800 mb-1">No Image Loaded</h3>
+              <p class="text-xs text-slate-500 leading-relaxed">
+                Upload an image, paste from clipboard (<kbd class="font-semibold">Ctrl+V</kbd>), enter an image URL, or try the sample image.
+              </p>
+            </div>
+
+            <!-- Loading Spinner -->
+            <div id="loadingOverlay" class="hidden absolute inset-0 bg-white/80 backdrop-blur-xs flex flex-col items-center justify-center z-10">
+              <div class="w-9 h-9 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mb-2"></div>
+              <p id="loadingText" class="text-xs font-medium text-slate-700">Loading image...</p>
+            </div>
+
+            <!-- Rendered Canvas -->
+            <canvas id="previewCanvas" class="hidden max-w-full max-h-[540px] object-contain shadow-md rounded border border-slate-300/60 cursor-grab active:cursor-grabbing touch-none"></canvas>
+          </div>
+
+          <!-- Footer Info Bar -->
+          <div class="px-5 py-3 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+            <span id="fileNameDisplay" class="truncate max-w-[240px] font-medium text-slate-600">Ready</span>
+            <span id="estFileSizeDisplay">Estimated output size: —</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    // Application State
+    const state = {
+      originalImage: null,
+      originalWidth: 0,
+      originalHeight: 0,
+      aspectRatio: 1,
+      locked: false,
+      fitMode: 'cover', // 'cover' (Zoom/Fill), 'contain' (Fit Inside), 'stretch' (Distort)
+      zoomFactor: 1.0,
+      panX: 0,
+      panY: 0,
+      isDragging: false,
+      dragStartX: 0,
+      dragStartY: 0,
+      fileName: 'resized-image',
+      currentDataUrl: '',
+      hostedUrl: '',
+      isHosting: false
+    };
+
+    // DOM Elements
+    const el = {
+      tabUpload: document.getElementById('tabUpload'),
+      tabUrl: document.getElementById('tabUrl'),
+      panelUpload: document.getElementById('panelUpload'),
+      panelUrl: document.getElementById('panelUrl'),
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      imageUrlInput: document.getElementById('imageUrlInput'),
+      useProxyCheckbox: document.getElementById('useProxyCheckbox'),
+      loadUrlBtn: document.getElementById('loadUrlBtn'),
+      loadSampleBtn: document.getElementById('loadSampleBtn'),
+
+      resizeSection: document.getElementById('resizeSection'),
+      exportSection: document.getElementById('exportSection'),
+      modeButtons: document.querySelectorAll('.mode-btn'),
+      modeDescription: document.getElementById('modeDescription'),
+      widthInput: document.getElementById('widthInput'),
+      heightInput: document.getElementById('heightInput'),
+      aspectLockBtn: document.getElementById('aspectLockBtn'),
+      iconLocked: document.getElementById('iconLocked'),
+      iconUnlocked: document.getElementById('iconUnlocked'),
+      resetDimensionsBtn: document.getElementById('resetDimensionsBtn'),
+      zoomSlider: document.getElementById('zoomSlider'),
+      zoomPercentLabel: document.getElementById('zoomPercentLabel'),
+      zoomPresets: document.querySelectorAll('.zoom-preset'),
+      centerPanBtn: document.getElementById('centerPanBtn'),
+
+      formatSelect: document.getElementById('formatSelect'),
+      qualityWrapper: document.getElementById('qualityWrapper'),
+      qualitySlider: document.getElementById('qualitySlider'),
+      qualityValue: document.getElementById('qualityValue'),
+
+      downloadBtn: document.getElementById('downloadBtn'),
+      copyImageClipboardBtn: document.getElementById('copyImageClipboardBtn'),
+      generateNotionLinkBtn: document.getElementById('generateNotionLinkBtn'),
+      generateNotionLinkText: document.getElementById('generateNotionLinkText'),
+      hostSpinner: document.getElementById('hostSpinner'),
+      hostIcon: document.getElementById('hostIcon'),
+      hostStatusBadge: document.getElementById('hostStatusBadge'),
+      exportLinkInput: document.getElementById('exportLinkInput'),
+      copyLinkBtn: document.getElementById('copyLinkBtn'),
+      openNewTabBtn: document.getElementById('openNewTabBtn'),
+      linkSizeBadge: document.getElementById('linkSizeBadge'),
+
+      previewCanvas: document.getElementById('previewCanvas'),
+      emptyPreviewState: document.getElementById('emptyPreviewState'),
+      loadingOverlay: document.getElementById('loadingOverlay'),
+      loadingText: document.getElementById('loadingText'),
+      liveIndicator: document.getElementById('liveIndicator'),
+      dragHintBadge: document.getElementById('dragHintBadge'),
+      dimensionBadges: document.getElementById('dimensionBadges'),
+      origDimsText: document.getElementById('origDimsText'),
+      newDimsText: document.getElementById('newDimsText'),
+      fileNameDisplay: document.getElementById('fileNameDisplay'),
+      estFileSizeDisplay: document.getElementById('estFileSizeDisplay'),
+      toastContainer: document.getElementById('toastContainer')
+    };
+
+    const ctx = el.previewCanvas.getContext('2d');
+
+    const modeDescriptions = {
+      cover: 'Zooms the image to fill the target frame without squishing or distorting proportions. Drag preview to pan.',
+      contain: 'Scales the entire image to fit inside the frame without cropping or stretching.',
+      stretch: 'Compresses or stretches the image to match exact width and height.'
+    };
+
+    // Notification Helper
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-slate-800 text-white border-slate-700',
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500'
+      };
+      const toast = document.createElement('div');
+      toast.className = `${colors[type]} border px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300 transform translate-y-2 opacity-0`;
+      toast.innerHTML = `<span>${message}</span>`;
+      el.toastContainer.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 5000);
+    }
+
+    // Format Bytes Helper
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    // Switch Tabs (Upload vs URL)
+    el.tabUpload.addEventListener('click', () => {
+      el.tabUpload.className = 'px-3 py-1 rounded-md bg-white text-slate-900 shadow-sm transition';
+      el.tabUrl.className = 'px-3 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+      el.panelUpload.classList.remove('hidden');
+      el.panelUrl.classList.add('hidden');
+    });
+
+    el.tabUrl.addEventListener('click', () => {
+      el.tabUrl.className = 'px-3 py-1 rounded-md bg-white text-slate-900 shadow-sm transition';
+      el.tabUpload.className = 'px-3 py-1 rounded-md text-slate-600 hover:text-slate-900 transition';
+      el.panelUrl.classList.remove('hidden');
+      el.panelUpload.classList.add('hidden');
+      el.imageUrlInput.focus();
+    });
+
+    // Global Clipboard Paste Support (Ctrl+V / Cmd+V)
+    window.addEventListener('paste', e => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          e.preventDefault();
+          const file = items[i].getAsFile();
+          if (file) {
+            state.fileName = 'pasted-image';
+            handleFileUpload(file);
+          }
+          return;
+        }
+      }
+    });
+
+    // Drag and Drop Handling
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      el.dropZone.addEventListener(eventName, e => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+    });
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      el.dropZone.addEventListener(eventName, () => {
+        el.dropZone.classList.add('border-indigo-500', 'bg-indigo-50/70');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      el.dropZone.addEventListener(eventName, () => {
+        el.dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/70');
+      });
+    });
+
+    el.dropZone.addEventListener('drop', e => {
+      const files = e.dataTransfer.files;
+      if (files && files[0]) {
+        handleFileUpload(files[0]);
+      }
+    });
+
+    el.fileInput.addEventListener('change', e => {
+      if (e.target.files && e.target.files[0]) {
+        handleFileUpload(e.target.files[0]);
+      }
+    });
+
+    // Load Local File
+    function handleFileUpload(file) {
+      if (!file.type.startsWith('image/')) {
+        showToast('Please select a valid image file.', 'error');
+        return;
+      }
+      el.loadingText.textContent = 'Loading image...';
+      el.loadingOverlay.classList.remove('hidden');
+      const baseName = file.name ? file.name.replace(/\.[^/.]+$/, '') : 'pasted-image';
+      state.fileName = baseName || 'resized-image';
+
+      const reader = new FileReader();
+      reader.onload = event => {
+        loadImageElement(event.target.result, file.name || 'Pasted Image');
+      };
+      reader.onerror = () => {
+        el.loadingOverlay.classList.add('hidden');
+        showToast('Failed to read the selected file.', 'error');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Load Image from URL with Automatic CORS Proxy Fallback
+    el.loadUrlBtn.addEventListener('click', async () => {
+      let url = el.imageUrlInput.value.trim();
+      if (!url) {
+        showToast('Please enter a valid image URL.', 'error');
+        return;
+      }
+
+      if (url.startsWith('data:image/')) {
+        state.fileName = 'data-url-image';
+        el.loadingOverlay.classList.remove('hidden');
+        loadImageElement(url, 'Data URL Image');
+        return;
+      }
+
+      if (!/^https?:\/\//i.test(url)) {
+        url = 'https://' + url;
+        el.imageUrlInput.value = url;
+      }
+
+      try {
+        const parsed = new URL(url);
+        const pathName = parsed.pathname.split('/').pop() || 'web-image';
+        state.fileName = pathName.replace(/\.[^/.]+$/, '') || 'web-image';
+      } catch (_) {
+        showToast('Invalid URL format. Please check the web address.', 'error');
+        return;
+      }
+
+      el.loadingText.textContent = 'Fetching image from URL...';
+      el.loadingOverlay.classList.remove('hidden');
+
+      try {
+        const objectUrl = await fetchImageWithCorsFallback(url, el.useProxyCheckbox.checked);
+        loadImageElement(objectUrl, url, true);
+      } catch (err) {
+        el.loadingOverlay.classList.add('hidden');
+        showToast(
+          'Unable to fetch image (server blocked access or URL is not a direct image). Try right-clicking the image → "Copy Image" and press Ctrl+V here!',
+          'error'
+        );
+      }
+    });
+
+    el.imageUrlInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        el.loadUrlBtn.click();
+      }
+    });
+
+    async function fetchImageWithCorsFallback(targetUrl, allowProxy) {
+      const candidates = [targetUrl];
+
+      if (allowProxy) {
+        const encoded = encodeURIComponent(targetUrl);
+        candidates.push(`https://corsproxy.io/?${encoded}`);
+        candidates.push(`https://api.allorigins.win/raw?url=${encoded}`);
+      }
+
+      for (let i = 0; i < candidates.length; i++) {
+        if (i > 0) {
+          el.loadingText.textContent = `Direct access blocked by host, trying CORS proxy (${i}/${candidates.length - 1})...`;
+        }
+        try {
+          const response = await fetch(candidates[i], { mode: 'cors' });
+          if (!response.ok) continue;
+
+          const blob = await response.blob();
+          if (!blob.type.startsWith('image/')) {
+            continue;
+          }
+          return URL.createObjectURL(blob);
+        } catch (_) {
+          // Try next fallback candidate
+        }
+      }
+
+      throw new Error('All fetch attempts failed');
+    }
+
+    // Generate & Load Sample Graphic
+    el.loadSampleBtn.addEventListener('click', () => {
+      el.loadingText.textContent = 'Generating sample image...';
+      el.loadingOverlay.classList.remove('hidden');
+      const sampleCanvas = document.createElement('canvas');
+      sampleCanvas.width = 1200;
+      sampleCanvas.height = 800;
+      const sCtx = sampleCanvas.getContext('2d');
+
+      const grad = sCtx.createLinearGradient(0, 0, 1200, 800);
+      grad.addColorStop(0, '#4f46e5');
+      grad.addColorStop(0.5, '#7c3aed');
+      grad.addColorStop(1, '#ec4899');
+      sCtx.fillStyle = grad;
+      sCtx.fillRect(0, 0, 1200, 800);
+
+      sCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      sCtx.beginPath();
+      sCtx.arc(280, 260, 190, 0, Math.PI * 2);
+      sCtx.fill();
+
+      sCtx.beginPath();
+      sCtx.arc(920, 560, 240, 0, Math.PI * 2);
+      sCtx.fill();
+
+      sCtx.fillStyle = '#ffffff';
+      sCtx.font = 'bold 58px Inter, sans-serif';
+      sCtx.textAlign = 'center';
+      sCtx.fillText('Sample 1200 × 800 Image', 600, 390);
+      sCtx.font = '400 28px Inter, sans-serif';
+      sCtx.fillStyle = 'rgba(255,255,255,0.85)';
+      sCtx.fillText('Change dimensions to zoom, drag to pan, or export', 600, 445);
+
+      state.fileName = 'sample-artwork';
+      loadImageElement(sampleCanvas.toDataURL('image/png'), 'sample-artwork.png');
+    });
+
+    // Core Image Element Loader
+    function loadImageElement(src, displayName, revokeAfterLoad = false) {
+      const img = new Image();
+
+      img.onload = () => {
+        el.loadingOverlay.classList.add('hidden');
+        state.originalImage = img;
+        state.originalWidth = img.naturalWidth || img.width;
+        state.originalHeight = img.naturalHeight || img.height;
+        state.aspectRatio = state.originalWidth / state.originalHeight;
+        state.zoomFactor = 1.0;
+        state.panX = 0;
+        state.panY = 0;
+
+        // Update UI Inputs
+        el.widthInput.value = state.originalWidth;
+        el.heightInput.value = state.originalHeight;
+        el.zoomSlider.value = 100;
+        el.zoomPercentLabel.textContent = '100%';
+
+        // Enable controls
+        el.resizeSection.classList.remove('opacity-50', 'pointer-events-none');
+        el.exportSection.classList.remove('opacity-50', 'pointer-events-none');
+        el.emptyPreviewState.classList.add('hidden');
+        el.previewCanvas.classList.remove('hidden');
+        el.liveIndicator.classList.remove('hidden');
+        el.dragHintBadge.classList.remove('hidden');
+        el.dimensionBadges.classList.remove('hidden');
+
+        el.origDimsText.textContent = `${state.originalWidth} × ${state.originalHeight}`;
+        el.fileNameDisplay.textContent = displayName;
+
+        renderOutput();
+        if (revokeAfterLoad) {
+          URL.revokeObjectURL(src);
+        }
+        showToast('Image loaded! Resize, zoom, or export for Notion.', 'success');
+      };
+
+      img.onerror = () => {
+        el.loadingOverlay.classList.add('hidden');
+        if (revokeAfterLoad) {
+          URL.revokeObjectURL(src);
+        }
+        showToast('Error decoding image. Make sure the link points directly to an image file.', 'error');
+      };
+
+      img.src = src;
+    }
+
+    // Resize Mode Switcher
+    el.modeButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.fitMode = btn.dataset.mode;
+        el.modeButtons.forEach(b => {
+          b.className = 'mode-btn py-1.5 px-2 rounded-lg text-slate-600 hover:text-slate-900 transition';
+        });
+        btn.className = 'mode-btn py-1.5 px-2 rounded-lg bg-white text-indigo-700 shadow-sm transition';
+        el.modeDescription.textContent = modeDescriptions[state.fitMode];
+
+        if (state.fitMode === 'stretch') {
+          el.dragHintBadge.classList.add('hidden');
+          el.previewCanvas.classList.remove('cursor-grab', 'active:cursor-grabbing');
+        } else {
+          el.dragHintBadge.classList.remove('hidden');
+          el.previewCanvas.classList.add('cursor-grab', 'active:cursor-grabbing');
+        }
+        renderOutput();
+      });
+    });
+
+    // Aspect Ratio Lock Toggle
+    el.aspectLockBtn.addEventListener('click', () => {
+      state.locked = !state.locked;
+      el.aspectLockBtn.dataset.locked = state.locked;
+      if (state.locked) {
+        el.iconLocked.classList.remove('hidden');
+        el.iconUnlocked.classList.add('hidden');
+        el.aspectLockBtn.classList.add('bg-indigo-50', 'text-indigo-600');
+        el.aspectLockBtn.classList.remove('bg-slate-100', 'text-slate-500');
+        const w = parseInt(el.widthInput.value, 10) || state.originalWidth;
+        el.heightInput.value = Math.max(1, Math.round(w / state.aspectRatio));
+        renderOutput();
+      } else {
+        el.iconLocked.classList.add('hidden');
+        el.iconUnlocked.classList.remove('hidden');
+        el.aspectLockBtn.classList.remove('bg-indigo-50', 'text-indigo-600');
+        el.aspectLockBtn.classList.add('bg-slate-100', 'text-slate-500');
+      }
+    });
+
+    // Dimension Input Listeners
+    el.widthInput.addEventListener('input', () => {
+      if (!state.originalImage) return;
+      const w = parseInt(el.widthInput.value, 10);
+      if (!w || w < 1) return;
+
+      if (state.locked) {
+        el.heightInput.value = Math.max(1, Math.round(w / state.aspectRatio));
+      }
+      renderOutput();
+    });
+
+    el.heightInput.addEventListener('input', () => {
+      if (!state.originalImage) return;
+      const h = parseInt(el.heightInput.value, 10);
+      if (!h || h < 1) return;
+
+      if (state.locked) {
+        el.widthInput.value = Math.max(1, Math.round(h * state.aspectRatio));
+      }
+      renderOutput();
+    });
+
+    // Zoom Level Controls
+    function applyZoomPercentage(pct) {
+      if (!state.originalImage) return;
+      el.zoomSlider.value = pct;
+      el.zoomPercentLabel.textContent = `${pct}%`;
+      state.zoomFactor = pct / 100;
+      renderOutput();
+    }
+
+    el.zoomSlider.addEventListener('input', e => {
+      applyZoomPercentage(parseInt(e.target.value, 10));
+    });
+
+    el.zoomPresets.forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyZoomPercentage(parseInt(btn.dataset.zoom, 10));
+      });
+    });
+
+    el.centerPanBtn.addEventListener('click', () => {
+      state.panX = 0;
+      state.panY = 0;
+      renderOutput();
+    });
+
+    // Interactive Drag-to-Pan on Preview Canvas
+    function startDrag(clientX, clientY) {
+      if (!state.originalImage || state.fitMode === 'stretch') return;
+      state.isDragging = true;
+      state.dragStartX = clientX;
+      state.dragStartY = clientY;
+    }
+
+    function moveDrag(clientX, clientY) {
+      if (!state.isDragging || !state.originalImage) return;
+      const rect = el.previewCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      const scaleX = el.previewCanvas.width / rect.width;
+      const scaleY = el.previewCanvas.height / rect.height;
+
+      const dx = (clientX - state.dragStartX) * scaleX;
+      const dy = (clientY - state.dragStartY) * scaleY;
+
+      state.panX += dx;
+      state.panY += dy;
+      state.dragStartX = clientX;
+      state.dragStartY = clientY;
+
+      renderOutput();
+    }
+
+    function endDrag() {
+      state.isDragging = false;
+    }
+
+    el.previewCanvas.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+    window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDrag);
+
+    el.previewCanvas.addEventListener('touchstart', e => {
+      if (e.touches.length === 1) {
+        startDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', e => {
+      if (state.isDragging && e.touches.length === 1) {
+        moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchend', endDrag);
+
+    // Reset Original Dimensions & Zoom
+    el.resetDimensionsBtn.addEventListener('click', () => {
+      if (!state.originalImage) return;
+      el.widthInput.value = state.originalWidth;
+      el.heightInput.value = state.originalHeight;
+      state.zoomFactor = 1.0;
+      state.panX = 0;
+      state.panY = 0;
+      el.zoomSlider.value = 100;
+      el.zoomPercentLabel.textContent = '100%';
+      renderOutput();
+      showToast('Reset to original dimensions and 100% zoom.');
+    });
+
+    // Format & Quality Listeners
+    el.formatSelect.addEventListener('change', () => {
+      const fmt = el.formatSelect.value;
+      if (fmt === 'image/jpeg' || fmt === 'image/webp') {
+        el.qualityWrapper.classList.remove('opacity-50', 'pointer-events-none');
+      } else {
+        el.qualityWrapper.classList.add('opacity-50', 'pointer-events-none');
+      }
+      renderOutput();
+    });
+
+    el.qualitySlider.addEventListener('input', () => {
+      el.qualityValue.textContent = `${el.qualitySlider.value}%`;
+      renderOutput();
+    });
+
+    // Mark hosted link as stale whenever canvas changes
+    function invalidateHostedLink() {
+      if (state.hostedUrl) {
+        state.hostedUrl = '';
+        el.exportLinkInput.value = '';
+        el.hostStatusBadge.textContent = 'Edited — regenerate link';
+        el.hostStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-800';
+      }
+    }
+
+    // Render Canvas
+    function renderOutput() {
+      if (!state.originalImage) return;
+
+      invalidateHostedLink();
+
+      const targetW = Math.max(1, parseInt(el.widthInput.value, 10) || state.originalWidth);
+      const targetH = Math.max(1, parseInt(el.heightInput.value, 10) || state.originalHeight);
+      const mimeType = el.formatSelect.value;
+      const quality = parseInt(el.qualitySlider.value, 10) / 100;
+
+      el.previewCanvas.width = targetW;
+      el.previewCanvas.height = targetH;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      if (mimeType === 'image/jpeg') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, targetW, targetH);
+      } else {
+        ctx.clearRect(0, 0, targetW, targetH);
+      }
+
+      if (state.fitMode === 'stretch') {
+        ctx.drawImage(state.originalImage, 0, 0, targetW, targetH);
+      } else {
+        const scaleX = targetW / state.originalWidth;
+        const scaleY = targetH / state.originalHeight;
+
+        const baseScale = state.fitMode === 'cover'
+          ? Math.max(scaleX, scaleY)
+          : Math.min(scaleX, scaleY);
+
+        const finalScale = baseScale * state.zoomFactor;
+        const drawW = state.originalWidth * finalScale;
+        const drawH = state.originalHeight * finalScale;
+
+        const drawX = (targetW - drawW) / 2 + state.panX;
+        const drawY = (targetH - drawH) / 2 + state.panY;
+
+        ctx.drawImage(state.originalImage, drawX, drawY, drawW, drawH);
+      }
+
+      el.newDimsText.textContent = `${targetW} × ${targetH}`;
+
+      try {
+        const dataUrl = mimeType === 'image/png'
+          ? el.previewCanvas.toDataURL('image/png')
+          : el.previewCanvas.toDataURL(mimeType, quality);
+
+        state.currentDataUrl = dataUrl;
+
+        const base64Length = dataUrl.split(',')[1]?.length || 0;
+        const sizeInBytes = Math.round((base64Length * 3) / 4);
+        const formattedSize = formatBytes(sizeInBytes);
+
+        el.linkSizeBadge.textContent = formattedSize;
+        el.estFileSizeDisplay.textContent = `Estimated output size: ${formattedSize}`;
+      } catch (err) {
+        state.currentDataUrl = '';
+        showToast('Canvas tainted by cross-origin image; export disabled.', 'error');
+      }
+    }
+
+    // Helper: Convert Canvas to Blob
+    function canvasToBlob(mimeType, quality) {
+      return new Promise((resolve, reject) => {
+        el.previewCanvas.toBlob(
+          blob => {
+            if (blob) resolve(blob);
+            else reject(new Error('Failed to create image blob'));
+          },
+          mimeType,
+          mimeType === 'image/png' ? undefined : quality
+        );
+      });
+    }
+
+    // Copy Actual Image Pixels to Clipboard (Allows pasting directly into Notion via Ctrl+V)
+    el.copyImageClipboardBtn.addEventListener('click', async () => {
+      if (!state.originalImage) return;
+      try {
+        // ClipboardItem reliably requires PNG format across browsers
+        const pngBlob = await canvasToBlob('image/png', 1);
+        await navigator.clipboard.write([
+          new ClipboardItem({ 'image/png': pngBlob })
+        ]);
+        showToast('Image copied to clipboard! Open your Notion page and press Ctrl+V (or Cmd+V) to paste it.', 'success');
+      } catch (err) {
+        showToast('Clipboard image copy is blocked in this preview frame. Click "Download File" and drag it into Notion!', 'error');
+      }
+    });
+
+    // Generate Real HTTPS URL for Notion (Uploads resized blob to public image host)
+    el.generateNotionLinkBtn.addEventListener('click', async () => {
+      if (!state.originalImage || state.isHosting) return;
+
+      const mimeType = el.formatSelect.value;
+      const quality = parseInt(el.qualitySlider.value, 10) / 100;
+      const extMap = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+      const ext = extMap[mimeType] || 'png';
+      const uploadName = `${state.fileName}-${el.previewCanvas.width}x${el.previewCanvas.height}.${ext}`;
+
+      state.isHosting = true;
+      el.generateNotionLinkBtn.disabled = true;
+      el.hostSpinner.classList.remove('hidden');
+      el.hostIcon.classList.add('hidden');
+      el.generateNotionLinkText.textContent = 'Uploading to generate HTTPS link...';
+      el.hostStatusBadge.textContent = 'Hosting...';
+      el.hostStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700';
+
+      try {
+        const blob = await canvasToBlob(mimeType, quality);
+        const hostedUrl = await uploadBlobForNotionLink(blob, uploadName);
+
+        state.hostedUrl = hostedUrl;
+        el.exportLinkInput.value = hostedUrl;
+        el.hostStatusBadge.textContent = 'Notion Ready ✓';
+        el.hostStatusBadge.className = 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+
+        // Automatically copy to clipboard for convenience
+        el.exportLinkInput.select();
+        el.exportLinkInput.setSelectionRange(0, 999999);
+        try {
+          document.execCommand('copy');
+          showToast('Notion-ready HTTPS image link generated & copied to clipboard!', 'success');
+        } catch (_) {
+          showToast('Notion-ready HTTPS image link generated! Click Copy to use it.', 'success');
+        }
+      } catch (err) {
+        el.hostStatusBadge.textContent = 'Host blocked';
+        el.hostStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
+        showToast('External image hosts are blocked by this browser/sandbox. Use "Copy for Notion (Ctrl+V)" or "Download File" instead.', 'error');
+      } finally {
+        state.isHosting = false;
+        el.generateNotionLinkBtn.disabled = false;
+        el.hostSpinner.classList.add('hidden');
+        el.hostIcon.classList.remove('hidden');
+        el.generateNotionLinkText.textContent = 'Generate Notion Image Link';
+      }
+    });
+
+    // Multi-provider upload with CORS-enabled hosts first
+    async function uploadBlobForNotionLink(blob, filename) {
+      // Provider 1: Uguu.se (CORS-enabled anonymous direct file host, returns https://a.uguu.se/...ext)
+      try {
+        const fdUguu = new FormData();
+        fdUguu.append('files[]', blob, filename);
+
+        const resUguu = await fetch('https://uguu.se/upload', {
+          method: 'POST',
+          body: fdUguu
+        });
+        if (resUguu.ok) {
+          const jsonUguu = await resUguu.json();
+          const urlUguu = jsonUguu?.files?.[0]?.url;
+          if (urlUguu && urlUguu.startsWith('https://')) {
+            return urlUguu;
+          }
+        }
+      } catch (_) {}
+
+      // Provider 2: Tmpfiles.org (CORS-enabled, convert viewer URL to direct /dl/ image URL for Notion)
+      try {
+        const fdTmp = new FormData();
+        fdTmp.append('file', blob, filename);
+
+        const resTmp = await fetch('https://tmpfiles.org/api/v1/upload', {
+          method: 'POST',
+          body: fdTmp
+        });
+        if (resTmp.ok) {
+          const jsonTmp = await resTmp.json();
+          const rawUrl = jsonTmp?.data?.url;
+          if (rawUrl && rawUrl.includes('tmpfiles.org/')) {
+            return rawUrl
+              .replace(/^http:\/\//i, 'https://')
+              .replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+          }
+        }
+      } catch (_) {}
+
+      // Provider 3: Litterbox (72h direct image link https://litter.catbox.moe/...ext)
+      try {
+        const fdLitter = new FormData();
+        fdLitter.append('reqtype', 'fileupload');
+        fdLitter.append('time', '72h');
+        fdLitter.append('fileToUpload', blob, filename);
+
+        const resLitter = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', {
+          method: 'POST',
+          body: fdLitter
+        });
+        if (resLitter.ok) {
+          const textLitter = (await resLitter.text()).trim();
+          if (textLitter.startsWith('https://')) {
+            return textLitter;
+          }
+        }
+      } catch (_) {}
+
+      // Provider 4: Catbox.moe direct
+      try {
+        const fdCat = new FormData();
+        fdCat.append('reqtype', 'fileupload');
+        fdCat.append('fileToUpload', blob, filename);
+
+        const resCat = await fetch('https://catbox.moe/user/api.php', {
+          method: 'POST',
+          body: fdCat
+        });
+        if (resCat.ok) {
+          const textCat = (await resCat.text()).trim();
+          if (textCat.startsWith('https://')) {
+            return textCat;
+          }
+        }
+      } catch (_) {}
+
+      // Provider 5: Catbox.moe via CORS proxy
+      try {
+        const fdCatProxy = new FormData();
+        fdCatProxy.append('reqtype', 'fileupload');
+        fdCatProxy.append('fileToUpload', blob, filename);
+
+        const resCatProxy = await fetch('https://corsproxy.io/?' + encodeURIComponent('https://catbox.moe/user/api.php'), {
+          method: 'POST',
+          body: fdCatProxy
+        });
+        if (resCatProxy.ok) {
+          const textCatProxy = (await resCatProxy.text()).trim();
+          if (textCatProxy.startsWith('https://')) {
+            return textCatProxy;
+          }
+        }
+      } catch (_) {}
+
+      throw new Error('All image hosting providers failed');
+    }
+
+    // Download Resized Image
+    el.downloadBtn.addEventListener('click', () => {
+      if (!state.currentDataUrl) {
+        showToast('No exportable image available.', 'error');
+        return;
+      }
+      const extMap = {
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'image/webp': 'webp'
+      };
+      const ext = extMap[el.formatSelect.value] || 'png';
+      const w = el.previewCanvas.width;
+      const h = el.previewCanvas.height;
+
+      const link = document.createElement('a');
+      link.download = `${state.fileName}-${w}x${h}.${ext}`;
+      link.href = state.currentDataUrl;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast(`Downloaded ${state.fileName}-${w}x${h}.${ext}`, 'success');
+    });
+
+    // Copy Notion HTTPS Link to Clipboard
+    el.copyLinkBtn.addEventListener('click', () => {
+      const linkToCopy = state.hostedUrl || el.exportLinkInput.value.trim();
+      if (!linkToCopy) {
+        showToast('Click "Generate Notion Image Link" first!', 'info');
+        return;
+      }
+      el.exportLinkInput.select();
+      el.exportLinkInput.setSelectionRange(0, 999999);
+      try {
+        document.execCommand('copy');
+        showToast('Notion HTTPS image link copied to clipboard!', 'success');
+      } catch (err) {
+        showToast('Failed to copy link. Select the text box and press Ctrl+C.', 'error');
+      }
+    });
+
+    // Open Resized Image in New Browser Tab
+    el.openNewTabBtn.addEventListener('click', () => {
+      if (state.hostedUrl) {
+        window.open(state.hostedUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      if (!state.currentDataUrl) {
+        showToast('No image available to open.', 'error');
+        return;
+      }
+      const win = window.open();
+      if (win) {
+        win.document.write(
+          `<title>${state.fileName} (${el.previewCanvas.width}×${el.previewCanvas.height})</title>` +
+          `<body style="margin:0;background:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh;">` +
+          `<img src="${state.currentDataUrl}" style="max-width:100%;height:auto;box-shadow:0 10px 25px rgba(0,0,0,0.5);" />` +
+          `</body>`
+        );
+        win.document.close();
+      } else {
+        showToast('Pop-up blocked. Please allow pop-ups to open the image tab.', 'error');
+      }
+    });
+  </script>
+</body>
+</html>
+
+
