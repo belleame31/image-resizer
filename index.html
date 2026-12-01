@@ -500,6 +500,22 @@
       return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
     }
 
+    // Strict URL Validator & Normalizer
+    function normalizeAndValidateHttpUrl(rawCandidate) {
+      if (!rawCandidate || typeof rawCandidate !== 'string') return null;
+      let cleaned = rawCandidate.trim().replace(/^["']|["']$/g, '');
+      // Fix accidental double scheme like https://https://...
+      cleaned = cleaned.replace(/^(https?:\/\/)+/i, 'https://');
+      try {
+        const parsed = new URL(cleaned);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+        if (!parsed.hostname || !parsed.hostname.includes('.')) return null;
+        return parsed.href;
+      } catch (_) {
+        return null;
+      }
+    }
+
     // Switch Tabs (Upload vs URL)
     el.tabUpload.addEventListener('click', () => {
       el.tabUpload.className = 'px-3 py-1 rounded-md bg-white text-slate-900 shadow-sm transition';
@@ -1017,7 +1033,6 @@
     el.copyImageClipboardBtn.addEventListener('click', async () => {
       if (!state.originalImage) return;
       try {
-        // ClipboardItem reliably requires PNG format across browsers
         const pngBlob = await canvasToBlob('image/png', 1);
         await navigator.clipboard.write([
           new ClipboardItem({ 'image/png': pngBlob })
@@ -1028,7 +1043,7 @@
       }
     });
 
-    // Generate Real HTTPS URL for Notion (Uploads resized blob to public image host)
+    // Generate Real HTTPS URL for Notion
     el.generateNotionLinkBtn.addEventListener('click', async () => {
       if (!state.originalImage || state.isHosting) return;
 
@@ -1036,7 +1051,9 @@
       const quality = parseInt(el.qualitySlider.value, 10) / 100;
       const extMap = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
       const ext = extMap[mimeType] || 'png';
-      const uploadName = `${state.fileName}-${el.previewCanvas.width}x${el.previewCanvas.height}.${ext}`;
+      // Sanitize filename to avoid special characters breaking host URLs
+      const safeBase = (state.fileName || 'image').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'image';
+      const uploadName = `${safeBase}-${el.previewCanvas.width}x${el.previewCanvas.height}.${ext}`;
 
       state.isHosting = true;
       el.generateNotionLinkBtn.disabled = true;
@@ -1060,14 +1077,16 @@
         el.exportLinkInput.setSelectionRange(0, 999999);
         try {
           document.execCommand('copy');
-          showToast('Notion-ready HTTPS image link generated & copied to clipboard!', 'success');
+          showToast('Valid Notion HTTPS image link generated & copied to clipboard!', 'success');
         } catch (_) {
-          showToast('Notion-ready HTTPS image link generated! Click Copy to use it.', 'success');
+          showToast('Valid Notion HTTPS image link generated! Click Copy to use it.', 'success');
         }
       } catch (err) {
-        el.hostStatusBadge.textContent = 'Host blocked';
+        state.hostedUrl = '';
+        el.exportLinkInput.value = '';
+        el.hostStatusBadge.textContent = 'Host unavailable';
         el.hostStatusBadge.className = 'text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-100 text-rose-700';
-        showToast('External image hosts are blocked by this browser/sandbox. Use "Copy for Notion (Ctrl+V)" or "Download File" instead.', 'error');
+        showToast('Could not generate a valid hosted URL in this environment. Use "Copy for Notion (Ctrl+V)" or "Download File" instead.', 'error');
       } finally {
         state.isHosting = false;
         el.generateNotionLinkBtn.disabled = false;
@@ -1077,9 +1096,9 @@
       }
     });
 
-    // Multi-provider upload with CORS-enabled hosts first
+    // Multi-provider upload with strict URL validation
     async function uploadBlobForNotionLink(blob, filename) {
-      // Provider 1: Uguu.se (CORS-enabled anonymous direct file host, returns https://a.uguu.se/...ext)
+      // Provider 1: Uguu.se (CORS-enabled anonymous direct file host)
       try {
         const fdUguu = new FormData();
         fdUguu.append('files[]', blob, filename);
@@ -1090,14 +1109,14 @@
         });
         if (resUguu.ok) {
           const jsonUguu = await resUguu.json();
-          const urlUguu = jsonUguu?.files?.[0]?.url;
-          if (urlUguu && urlUguu.startsWith('https://')) {
-            return urlUguu;
+          const validUguu = normalizeAndValidateHttpUrl(jsonUguu?.files?.[0]?.url);
+          if (validUguu) {
+            return validUguu;
           }
         }
       } catch (_) {}
 
-      // Provider 2: Tmpfiles.org (CORS-enabled, convert viewer URL to direct /dl/ image URL for Notion)
+      // Provider 2: Tmpfiles.org (Properly parse URL pathname to build https://tmpfiles.org/dl/...)
       try {
         const fdTmp = new FormData();
         fdTmp.append('file', blob, filename);
@@ -1108,11 +1127,18 @@
         });
         if (resTmp.ok) {
           const jsonTmp = await resTmp.json();
-          const rawUrl = jsonTmp?.data?.url;
-          if (rawUrl && rawUrl.includes('tmpfiles.org/')) {
-            return rawUrl
-              .replace(/^http:\/\//i, 'https://')
-              .replace('tmpfiles.org/', 'tmpfiles.org/dl/');
+          const rawUrl = normalizeAndValidateHttpUrl(jsonTmp?.data?.url);
+          if (rawUrl) {
+            const parsedTmp = new URL(rawUrl);
+            if (parsedTmp.hostname.endsWith('tmpfiles.org')) {
+              const dlPath = parsedTmp.pathname.startsWith('/dl/')
+                ? parsedTmp.pathname
+                : `/dl${parsedTmp.pathname}`;
+              const validTmp = normalizeAndValidateHttpUrl(`https://tmpfiles.org${dlPath}`);
+              if (validTmp) {
+                return validTmp;
+              }
+            }
           }
         }
       } catch (_) {}
@@ -1129,9 +1155,10 @@
           body: fdLitter
         });
         if (resLitter.ok) {
-          const textLitter = (await resLitter.text()).trim();
-          if (textLitter.startsWith('https://')) {
-            return textLitter;
+          const textLitter = await resLitter.text();
+          const validLitter = normalizeAndValidateHttpUrl(textLitter);
+          if (validLitter) {
+            return validLitter;
           }
         }
       } catch (_) {}
@@ -1147,32 +1174,15 @@
           body: fdCat
         });
         if (resCat.ok) {
-          const textCat = (await resCat.text()).trim();
-          if (textCat.startsWith('https://')) {
-            return textCat;
+          const textCat = await resCat.text();
+          const validCat = normalizeAndValidateHttpUrl(textCat);
+          if (validCat) {
+            return validCat;
           }
         }
       } catch (_) {}
 
-      // Provider 5: Catbox.moe via CORS proxy
-      try {
-        const fdCatProxy = new FormData();
-        fdCatProxy.append('reqtype', 'fileupload');
-        fdCatProxy.append('fileToUpload', blob, filename);
-
-        const resCatProxy = await fetch('https://corsproxy.io/?' + encodeURIComponent('https://catbox.moe/user/api.php'), {
-          method: 'POST',
-          body: fdCatProxy
-        });
-        if (resCatProxy.ok) {
-          const textCatProxy = (await resCatProxy.text()).trim();
-          if (textCatProxy.startsWith('https://')) {
-            return textCatProxy;
-          }
-        }
-      } catch (_) {}
-
-      throw new Error('All image hosting providers failed');
+      throw new Error('No valid hosted URL returned');
     }
 
     // Download Resized Image
@@ -1202,11 +1212,12 @@
 
     // Copy Notion HTTPS Link to Clipboard
     el.copyLinkBtn.addEventListener('click', () => {
-      const linkToCopy = state.hostedUrl || el.exportLinkInput.value.trim();
+      const linkToCopy = normalizeAndValidateHttpUrl(state.hostedUrl || el.exportLinkInput.value);
       if (!linkToCopy) {
-        showToast('Click "Generate Notion Image Link" first!', 'info');
+        showToast('Click "Generate Notion Image Link" first to get a valid link!', 'info');
         return;
       }
+      el.exportLinkInput.value = linkToCopy;
       el.exportLinkInput.select();
       el.exportLinkInput.setSelectionRange(0, 999999);
       try {
@@ -1219,8 +1230,9 @@
 
     // Open Resized Image in New Browser Tab
     el.openNewTabBtn.addEventListener('click', () => {
-      if (state.hostedUrl) {
-        window.open(state.hostedUrl, '_blank', 'noopener,noreferrer');
+      const validHosted = normalizeAndValidateHttpUrl(state.hostedUrl || el.exportLinkInput.value);
+      if (validHosted) {
+        window.open(validHosted, '_blank', 'noopener,noreferrer');
         return;
       }
       if (!state.currentDataUrl) {
